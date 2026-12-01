@@ -1,223 +1,234 @@
 # btkbd
 
-Gjør laptopen til et ekte Bluetooth-tastatur og mus. Gamingpcen ser den som en
-helt vanlig HID-enhet — ingen programvare på mottakersiden, virker også på
-maskiner uten nett. Den virker *ikke* i BIOS/UEFI-oppsett: det krever
-boot-protokollen, som btkbd ikke støtter. Den virker først når Windows har
-startet.
+**English** | [Norsk](README.no.md)
 
-## Avhengigheter
+Turn a Linux laptop into a real Bluetooth keyboard and mouse. Any computer
+sees it as an ordinary HID device — no software is needed on the receiving
+side, and it works on machines with no network. It does *not* work in
+BIOS/UEFI setup: that requires the boot protocol, which btkbd doesn't
+support. It works once the host's operating system has started.
+
+> Note: btkbd's own prompts, status messages and interactive commands are in
+> Norwegian. The commands are listed below with their meaning.
+
+## Dependencies
+
+Arch Linux:
 
 ```fish
 sudo pacman -S python-dbus python-gobject python-evdev bluez bluez-utils
 ```
 
-## 1. Konfigurer BlueZ
+## 1. Configure BlueZ
 
-Trengs bare første gang (eller etter en BlueZ-oppdatering som nullstiller
-drop-in-fila). Kjører du `sudo ./btkbd.py` og input-pluginet fortsatt er
-aktivt, oppdager btkbd det selv ved oppstart, viser nøyaktig hva den vil
-endre, spør om bekreftelse, og kjører oppsettet før den fortsetter — du
-trenger ikke kjøre `--setup` manuelt først. Vil du gjøre det som et eget
-steg (f.eks. for å ha unnagjort restarten i forkant), går det fortsatt fint:
+Only needed the first time (or after a BlueZ update that resets the drop-in
+file). If you run `sudo ./btkbd.py` while the input plugin is still active,
+btkbd detects it on startup, shows exactly what it will change, asks for
+confirmation, and runs the setup before continuing — you don't need to run
+`--setup` manually first. If you'd rather do it as a separate step (e.g. to
+get the restart out of the way beforehand), that works too:
 
 ```fish
 sudo ./btkbd.py --setup
 ```
 
-`setup-bluez.sh` er bare en wrapper rundt samme kommando.
+`setup-bluez.sh` is just a wrapper around the same command.
 
-Oppsettet gjør to ting: deaktiverer `input`-pluginet i `bluetoothd` (som ellers
-okkuperer L2CAP-portene 17 og 19 fordi den normalt *tar imot* tastaturer), og
-setter Class of Device til `0x0025C0` slik at Windows gjenkjenner deg som
-tastatur + pekeenhet.
+The setup does two things: it disables the `input` plugin in `bluetoothd`
+(which otherwise occupies L2CAP ports 17 and 19, because it normally
+*receives* keyboards), and sets the Class of Device to `0x0025C0` so hosts
+recognize the laptop as keyboard + pointing device.
 
-> Mens dette er aktivt kan ikke laptopen selv bruke Bluetooth-tastatur eller
-> -mus. BT-lyd er upåvirket — det er en annen plugin.
-> `sudo ./btkbd.py --setup --undo` reverserer alt.
+> While this is active, the laptop itself can't use Bluetooth keyboards or
+> mice. Bluetooth audio is unaffected — that's a different plugin.
+> `sudo ./btkbd.py --setup --undo` reverts everything.
 
-Det skriver til `/etc` og starter `bluetooth.service` på nytt — en omstart
-som kobler ned hodetelefoner og alt annet som er tilkoblet der og da. Det er
-en systemendring som lever videre etter at programmet er avsluttet, derfor
-spør den før den gjør det, selv når den kjøres automatisk fra vanlig
-oppstart. Har du automatisert oppsettet ditt (f.eks. som tjeneste), tar
-`--yes` bort bekreftelsen også i det automatiske løpet.
+It writes to `/etc` and restarts `bluetooth.service` — a restart that
+disconnects headphones and anything else connected at the time. Since it's a
+system change that outlives the program, it asks before doing it, even when
+triggered automatically at startup. If you've automated your setup (e.g. as a
+service), `--yes` skips the confirmation in the automatic path as well.
 
 ## 2. Start
 
 ```fish
-sudo ./btkbd.py --list          # se hvilke enheter som plukkes opp
-sudo ./btkbd.py --name "Lars laptop"
+sudo ./btkbd.py --list          # see which input devices are picked up
+sudo ./btkbd.py --name "My laptop"
 ```
 
-btkbd husker den siste verten den var koblet til (i
-`/var/lib/btkbd/last_host`), og kobler til den automatisk ved neste oppstart.
-Rekkefølgen er:
+btkbd remembers the last host it was connected to (in
+`/var/lib/btkbd/last_host`) and connects to it automatically on next start.
+The order is:
 
-1. `--connect MAC`, hvis du har gitt det
-2. husket vert, så lenge BlueZ fortsatt har den som paret
-3. ellers: har du parede datamaskiner, spør btkbd hvilken du vil koble til
-   (nummer), eller Enter for å vente på en innkommende tilkobling. Lista
-   viser bare datamaskiner, ikke hodetelefoner o.l.
+1. `--connect MAC`, if given
+2. the remembered host, as long as BlueZ still has it paired
+3. otherwise: if you have paired computers, btkbd asks which one to connect
+   to (by number), or Enter to wait for an incoming connection. The list only
+   shows computers, not headphones etc.
 
-Husket vert oppdateres hver gang en forbindelse kommer opp, også når
-gamingpcen kobler seg til selv.
+The remembered host is updated every time a connection comes up, including
+when the host connects on its own.
 
-## 3. Par med gamingpcen
+## 3. Pair with a host
 
-Start `btkbd.py` **først**, i et terminalvindu — SDP-posten må være publisert
-før Windows kan se deg som tastatur, og paringen besvares i terminalen.
+Start `btkbd.py` **first**, in a terminal window — the SDP record must be
+published before the host can see you as a keyboard, and pairing is answered
+in the terminal.
 
-Laptopen er bare synlig og parbar i et **paringsvindu**. Utenfor vinduet
-avviser den nye paringer, og bare verter som allerede er paret får koble til.
+The laptop is only visible and pairable during a **pairing window**. Outside
+the window it rejects new pairings, and only already-paired hosts may
+connect.
 
-- Første gang (ingen husket vert, ingen valgt fra lista) åpnes et vindu på
-  300 s automatisk.
-- Ellers åpner du det selv i btkbd-vinduet:
+- The first time (no remembered host, none chosen from the list) a 300 s
+  window opens automatically.
+- Otherwise, open it yourself in the btkbd window:
 
-| Kommando | Effekt |
+| Command | Effect |
 |---|---|
-| `pair` | åpne paringsvindu i 120 s |
-| `pair 60` | åpne paringsvindu i 60 s |
-| `pair uten-kode` | paring med ett klikk i Windows, ingen bekreftelse her |
-| `pair stopp` | lukk vinduet |
+| `pair` | open a pairing window for 120 s |
+| `pair 60` | open a pairing window for 60 s |
+| `pair uten-kode` | one-click pairing on the host, no confirmation here ("without code") |
+| `pair stopp` | close the window ("stop") |
 
-Vinduet lukkes når tiden går ut, ved `pair stopp`, når første HID-forbindelse
-kommer opp, og når btkbd avsluttes.
+The window closes when time runs out, on `pair stopp`, when the first HID
+connection comes up, and when btkbd exits.
 
-Så, på gamingpcen: Innstillinger → Bluetooth → Legg til enhet. Windows viser
-en sekssifret kode og spør om den stemmer. Samme kode vises i btkbd-vinduet —
-du trenger ikke taste den, bare bekrefte:
+Then add a Bluetooth device on the host (on Windows: Settings → Bluetooth →
+Add device). The host shows a six-digit code and asks whether it matches. The same code is shown in the
+btkbd window — you don't need to type it, just confirm with `j` (yes):
 
 ```
 [btkbd] Bekreft kode 123456 - stemmer det med det verten viser? [j/N] j
 ```
 
-Klikk også «Koble til»/«Ja» i Windows. Spørsmålet vises med en gang, også om
-btkbd står og venter på en kommando (`btkbd> `), og svaret ditt går til
-paringen, ikke til kommandolinjen. Avbryter Windows paringen, forsvinner
-spørsmålet, og neste linje du skriver går til kommandolinjen igjen.
+Also confirm on the host. The question appears immediately, even
+if btkbd is waiting at its command prompt (`btkbd> `), and your answer goes
+to the pairing, not the command line. If the host cancels the pairing, the
+question disappears and your next line goes to the command line again.
 
-Med `pair uten-kode` svarer btkbd ja automatisk, så ett klikk i Windows holder.
-Bruk det bare når du vet at det er gamingpcen som parer — i det vinduet kan
-hvem som helst innen rekkevidde pare.
+With `pair uten-kode` btkbd answers yes automatically, so a single click on
+the host is enough. Only use it when you know which host is pairing — during
+that window anyone in range can pair.
 
-Bruker verten eldre PIN-kode-paring (verter uten Secure Simple Pairing),
-spør btkbd i stedet: `[btkbd] Skriv PIN-kode fra verten:`.
+If the host uses legacy PIN pairing (hosts without Secure Simple Pairing),
+btkbd instead asks: `[btkbd] Skriv PIN-kode fra verten:` ("enter PIN from
+host").
 
-Kjører btkbd uten terminal (som tjeneste), åpnes aldri noe paringsvindu, og
-paringsspørsmål avvises. Par interaktivt først.
+When btkbd runs without a terminal (as a service), no pairing window is ever
+opened and pairing requests are rejected. Pair interactively first.
 
-**Har du paret med en eldre versjon av btkbd?** HID-beskrivelsen er utvidet
-med mediataster, og Windows leser den bare ved paring. Fjern enheten i
-Windows (Bluetooth-innstillinger → enheten → Fjern), og par på nytt én gang
-med `pair`. Uten det virker tastatur og mus som før, men mediatastene ikke.
+**Paired with an older version of btkbd?** The HID descriptor has been
+extended with media keys, and hosts usually only read it during pairing.
+Remove the device on the host (in its Bluetooth settings) and pair
+again once with `pair`. Without that, keyboard and mouse work as before, but
+media keys don't.
 
-Etterpå kan du hoppe over paringen og koble rett opp, enten med flagget:
+Afterwards you can skip pairing and connect directly, either with the flag:
 
 ```fish
 sudo ./btkbd.py --connect AA:BB:CC:DD:EE:FF
 ```
 
-eller mens programmet kjører, skriv `connect AA:BB:CC:DD:EE:FF` (eller
-`connect <nummer>` fra `list`) i selve btkbd-vinduet - se «Mens den kjører»
-under.
+or, while running, type `connect AA:BB:CC:DD:EE:FF` (or `connect <number>`
+from `list`) in the btkbd window — see "While running" below.
 
-Har btkbd en vert å koble til (husket, `--connect` eller valgt fra listen),
-holder den forbindelsen oppe selv: faller den, eller feiler den ved oppstart, prøver den
-på nytt automatisk med økende mellomrom (2s, 4s, 8s ... opptil 30s) til den
-lykkes.
+When btkbd has a host to connect to (remembered, `--connect`, or chosen from
+the list), it keeps the connection up itself: if it drops, or fails at
+startup, it retries automatically with increasing delays (2s, 4s, 8s … up to
+30s) until it succeeds.
 
-`disconnect` i btkbd-vinduet, eller «Fjern enhet» i Windows, stopper dette
-til neste gang en forbindelse kommer opp (`connect`, verten kobler seg til,
-eller btkbd startes på nytt). Husket vert på disk beholdes.
+`disconnect` in the btkbd window, or removing the device on the host, stops this
+until the next time a connection comes up (`connect`, the host connects, or
+btkbd is restarted). The remembered host on disk is kept.
 
-Bare én forbindelse er oppe om gangen. En ny innkommende forbindelse fra en
-paret vert tar over, og står du i REMOTE, slippes tastaturet (tilbake til
-LOKAL).
+Only one connection is up at a time. A new incoming connection from a paired
+host takes over, and if you're in REMOTE, the keyboard is released (back to
+LOCAL).
 
-## 4. Bruk
+## 4. Usage
 
-Programmet starter i **LOKAL** modus — ingenting videresendes.
+The program starts in **LOCAL** mode (`LOKAL`) — nothing is forwarded.
 
-**Hold begge shift-tastene i et halvt sekund og slipp** for å veksle mellom
-LOKAL og REMOTE. I REMOTE går alt — taster, touchpad, TrackPoint, mus — til
-gamingpcen, og ingenting til Niri.
+**Hold both Shift keys for half a second and release** to toggle between
+LOCAL and REMOTE. In REMOTE everything — keys, touchpad, TrackPoint, mouse —
+goes to the host, and nothing to the local compositor.
 
-Shift+Shift er valgt fordi det er to rene modifiers: kombinasjonen produserer
-ingen tegn og treffer ingen snarvei, verken i Niri eller på gamingpcen, så det
-gjør ingenting at den lekker gjennom. Shift fungerer fortsatt som shift.
+Shift+Shift was chosen because both are pure modifiers: the combination
+produces no character and triggers no shortcut, either locally or on the
+host, so it doesn't matter that it leaks through. Shift still works as
+Shift.
 
-Selve byttet skjer på *slipp*, ikke når holdetiden er nådd — du får en
-«klar»-melding når den er armert. Grunnen er at kompositoren må rekke å se
-både trykk og slipp; bytter vi midt i et trykk, blir shift hengende i Niri.
+The actual switch happens on *release*, not when the hold time is reached —
+you get a "ready" message when it's armed. The reason is that the compositor
+must see both press and release; switching mid-press leaves Shift stuck
+locally.
 
-Vil du ha noe annet, tar `--toggle` en hvilken som helst kombinasjon av
-evdev-navn:
+If you want something else, `--toggle` takes any combination of evdev names:
 
 ```fish
 sudo ./btkbd.py --toggle KEY_LEFTCTRL+KEY_LEFTALT+KEY_LEFTSHIFT
 sudo ./btkbd.py --toggle KEY_RIGHTALT+KEY_LEFTMETA
 ```
 
-Hold deg til rene modifiers (`KEY_LEFTCTRL`, `KEY_LEFTSHIFT`, `KEY_LEFTALT`,
-`KEY_LEFTMETA`, `KEY_RIGHTSHIFT`, `KEY_RIGHTALT`, `KEY_RIGHTMETA`). Bruker du
-en vanlig tast, får både Niri og gamingpcen den også — programmet advarer ved
-oppstart. `KEY_CAPSLOCK` er teknisk mulig, men da slår caps lock seg på lokalt
-hver gang du bytter.
+Stick to pure modifiers (`KEY_LEFTCTRL`, `KEY_LEFTSHIFT`, `KEY_LEFTALT`,
+`KEY_LEFTMETA`, `KEY_RIGHTSHIFT`, `KEY_RIGHTALT`, `KEY_RIGHTMETA`). If you
+use a regular key, both the local machine and the host receive it too —
+the program warns about this on startup. `KEY_CAPSLOCK` is technically
+possible, but then Caps Lock toggles locally every time you switch.
 
-Sikkerhetsnett:
+Safety nets:
 
-- Overtakelsen skjer bare når ingen taster er nede, så Niri sitter aldri igjen
-  med en «hengende» modifier. Holder du en annen tast når du slipper
-  kombinasjonen, avbrytes byttet.
-- Ved bytte tilbake sendes en tom rapport først, slik at ingen tast blir
-  stående nede på gamingpcen.
-- Faller Bluetooth-forbindelsen, slippes tastaturet automatisk.
-- Ctrl-C eller `systemctl stop` slipper også alltid.
-- Verste fall: SSH inn fra mobilen og `sudo pkill -f btkbd`.
+- The grab only happens when no keys are held, so the local compositor never
+  ends up with a "stuck" modifier. If you're holding another key when you
+  release the combination, the switch is cancelled.
+- When switching back, an empty report is sent first so no key stays pressed
+  on the host.
+- If the Bluetooth connection drops, the keyboard is released automatically.
+- Ctrl-C or `systemctl stop` always releases too.
+- Worst case: SSH in from your phone and run `sudo pkill -f btkbd`.
 
-## Mens den kjører
+## While running
 
-Kjører du interaktivt (ikke som tjeneste), tar btkbd-vinduet imot enkle
-kommandoer i tillegg til status-linjene:
+When running interactively (not as a service), the btkbd window accepts
+simple commands in addition to the status lines:
 
-| Kommando | Effekt |
+| Command | Effect |
 |---|---|
-| `list` | vis parrede enheter |
-| `pair [sek]` / `pair uten-kode [sek]` / `pair stopp` | paringsvindu, se punkt 3 |
-| `connect <nr\|MAC>` | koble til - nummer fra `list`, eller en MAC direkte |
-| `disconnect` | koble fra nåværende vert |
-| `status` | vis modus (LOKAL/REMOTE) og hvem den er tilkoblet |
-| `toggle` | bytt LOKAL/REMOTE uten å bruke tastekombinasjonen |
-| `quit` | avslutt btkbd (samme som Ctrl-C) |
+| `list` | show paired devices |
+| `pair [sec]` / `pair uten-kode [sec]` / `pair stopp` | pairing window, see section 3 |
+| `connect <no\|MAC>` | connect — number from `list`, or a MAC directly |
+| `disconnect` | disconnect from the current host |
+| `status` | show mode (LOCAL/REMOTE) and who it's connected to |
+| `toggle` | switch LOCAL/REMOTE without the key combination |
+| `quit` | exit btkbd (same as Ctrl-C) |
 
-Kjører btkbd som tjeneste (ingen tty), er verken paringen, enhets-
-velgeren eller kommandolinjen tilgjengelig - de krever et terminalvindu å
-spørre i. Par først interaktivt, så kobler tjenesten til den huskede verten
-automatisk med reconnect-logikken beskrevet i punkt 3.
+When btkbd runs as a service (no tty), pairing, the device picker and the
+command line are unavailable — they need a terminal to ask in. Pair
+interactively first; the service then connects to the remembered host
+automatically using the reconnect logic described in section 3.
 
-## Tastaturlayout
+## Keyboard layout
 
-Programmet sender HID-usage-koder, altså *posisjoner*, ikke tegn. Verten
-bestemmer layouten. Har gamingpcen norsk layout, får du `ø æ å` der du
-forventer. Har den amerikansk, får du `; ' [`. `KEY_102ND` (`<>|`-tasten ved
-venstre shift) er med, så den fungerer også.
+The program sends HID usage codes, i.e. *positions*, not characters. The host
+decides the layout. If the host uses a Norwegian layout, you get
+`ø æ å` where you expect them; with US layout you get `; ' [`. `KEY_102ND`
+(the `<>|` key next to left Shift on ISO keyboards) is included, so it works
+too.
 
-## Mediataster
+## Media keys
 
-Spill/pause, neste, forrige, stopp, demp og volum opp/ned sendes som
-mediataster (HID Consumer Control), så de styrer musikk og volum på
-gamingpcen i REMOTE. Krever at Windows har paret med den nye
-HID-beskrivelsen (se punkt 3).
+Play/pause, next, previous, stop, mute and volume up/down are sent as media
+keys (HID Consumer Control), so they control music and volume on the host
+in REMOTE. Requires the host to have paired with the new HID descriptor
+(see section 3).
 
-Tastene må komme fram til btkbd som evdev-kodene `KEY_PLAYPAUSE`,
+The keys must reach btkbd as the evdev codes `KEY_PLAYPAUSE`,
 `KEY_NEXTSONG`, `KEY_PREVIOUSSONG`, `KEY_STOPCD`, `KEY_MUTE`, `KEY_VOLUMEUP`
-og `KEY_VOLUMEDOWN`. Med keyd leser btkbd «keyd virtual keyboard», så det er
-keyd-oppsettet som avgjør hva Fn-tastene blir. Sjekk med `--debug`: hver
-mediatast skal gi en linje `mediatast -> ..`.
+and `KEY_VOLUMEDOWN`. If you use keyd, btkbd reads "keyd virtual keyboard",
+so your keyd config decides what the Fn keys become. Check with `--debug`:
+each media key should produce a line `mediatast -> ..`.
 
-| Tast | Bit i rapporten |
+| Key | Bit in report |
 |---|---|
 | `KEY_PLAYPAUSE` | 0x01 |
 | `KEY_NEXTSONG` | 0x02 |
@@ -227,38 +238,38 @@ mediatast skal gi en linje `mediatast -> ..`.
 | `KEY_VOLUMEUP` | 0x20 |
 | `KEY_VOLUMEDOWN` | 0x40 |
 
-## Statusfil (waybar)
+## Status file (waybar)
 
-Så lenge btkbd kjører, holder den `/run/btkbd/status.json` oppdatert med
-modus, tilkoblingsstatus og navnet på den parrede enheten:
+While btkbd is running, it keeps `/run/btkbd/status.json` updated with mode,
+connection state and the name of the paired device:
 
 ```json
-{"mode": "remote", "connected": true, "peer": "AA:BB:CC:DD:EE:FF", "name": "Gamingpc"}
+{"mode": "remote", "connected": true, "peer": "AA:BB:CC:DD:EE:FF", "name": "Desktop"}
 ```
 
-Filen skrives på nytt ved hver modus- eller tilkoblingsendring, og fjernes
-når btkbd avsluttes - fraværet av filen betyr «kjører ikke». `waybar/`
-i dotfilene har en ferdig modul (`custom/btkbd` + `btkbd-status.sh`) som
-følger filen live og viser LOKAL/REMOTE ved siden av workspace-indikatoren.
+The file is rewritten on every mode or connection change, and removed when
+btkbd exits — its absence means "not running". This makes it easy to show
+LOCAL/REMOTE in a status bar such as waybar (e.g. a `custom/btkbd` module
+with a small script that watches the file).
 
-## Nyttige flagg
+## Useful flags
 
-| Flagg | Effekt |
+| Flag | Effect |
 |---|---|
-| `--device /dev/input/event3` | bruk bare bestemte enheter (kan gjentas) |
-| `--toggle KEY_LEFTCTRL+KEY_LEFTALT` | annen vekselkombinasjon |
-| `--toggle-hold 1.0` | lengre hold før armering |
-| `--touchpad-speed 18` | raskere touchpad |
-| `--natural-scroll` | snu scrolleretningen |
-| `--no-tap` | skru av tap-to-click |
-| `--mouse-rate 200` | flere muserapporter per sekund |
-| `--no-discoverable` | ikke åpne paringsvindu automatisk første gang |
-| `--connect MAC` | koble til denne verten i stedet for den huskede |
-| `--debug` | logg rapportene som faktisk sendes |
-| `--selftest` | validerer rapportpakking uten Bluetooth |
-| `--status` | vis vert/enhet-modus og avslutt (krever ikke root) |
+| `--device /dev/input/event3` | only use specific devices (repeatable) |
+| `--toggle KEY_LEFTCTRL+KEY_LEFTALT` | different toggle combination |
+| `--toggle-hold 1.0` | longer hold before arming |
+| `--touchpad-speed 18` | faster touchpad |
+| `--natural-scroll` | reverse scroll direction |
+| `--no-tap` | disable tap-to-click |
+| `--mouse-rate 200` | more mouse reports per second |
+| `--no-discoverable` | don't open a pairing window automatically the first time |
+| `--connect MAC` | connect to this host instead of the remembered one |
+| `--debug` | log the reports actually sent |
+| `--selftest` | validate report packing without Bluetooth |
+| `--status` | show host/device mode and exit (doesn't need root) |
 
-## Som tjeneste
+## As a service
 
 ```fish
 sudo ln -sf (realpath btkbd.py) /usr/local/bin/btkbd
@@ -267,50 +278,54 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now btkbd
 ```
 
-Med symlenken følger tjenesten koden i dotfilene. Har du tidligere *kopiert*
-`btkbd.py` til `/usr/local/bin/btkbd`, erstatter `ln -sf` kopien.
-Unit-fila er derimot en kopi: kopier den på nytt (og kjør
-`daemon-reload`) når den endres — den nye har `StateDirectory=btkbd`, som
-trengs for å huske verten.
+With the symlink, the service follows the code in your checkout. If you
+previously *copied* `btkbd.py` to `/usr/local/bin/btkbd`, `ln -sf` replaces
+the copy. The unit file, on the other hand, is a copy: copy it again (and run
+`daemon-reload`) when it changes — the current one has
+`StateDirectory=btkbd`, which is needed to remember the host.
 
-Par interaktivt først (se punkt 3); tjenesten kobler så til den huskede verten.
-Merk at du da mister statuslinjene i terminalen — `journalctl -fu btkbd`
-viser dem.
+Pair interactively first (see section 3); the service then connects to the
+remembered host. Note that you lose the status lines in the terminal —
+`journalctl -fu btkbd` shows them.
 
-## Feilsøking
+## Troubleshooting
 
-**`UUID already registered`** eller **`PSM 17 er opptatt`** — input-pluginet
-kjører fortsatt. Begge deler har samme årsak: pluginet eier både HID-UUID-en
-og portene. Verifiser med:
+**`UUID already registered`** or **`PSM 17 er opptatt`** (PSM 17 is busy) —
+the input plugin is still running. Both have the same cause: the plugin owns
+both the HID UUID and the ports. Verify with:
 
 ```fish
 ./btkbd.py --status
 ```
 
-Sier den `vert`, har ikke drop-in-fila slått inn. Kjør `sudo ./btkbd.py --setup` og
-`sudo systemctl restart bluetooth`. Programmet sjekker dette selv ved
-oppstart og kjører oppsettet automatisk (etter bekreftelse) hvis pluginet
-fortsatt er aktivt — denne feilen dukker typisk bare opp i et race der
-pluginet blir aktivert igjen *etter* at btkbd allerede har startet.
+If it says `vert` (host), the drop-in file hasn't taken effect. Run
+`sudo ./btkbd.py --setup` and `sudo systemctl restart bluetooth`. The program
+checks this itself on startup and runs the setup automatically (after
+confirmation) if the plugin is still active — this error typically only shows
+up in a race where the plugin is re-enabled *after* btkbd has started.
 
-**Windows ser enheten, men som "ukjent"** — Class of Device er ikke satt.
-Sjekk `Class` i `/etc/bluetooth/main.conf` og restart `bluetooth`.
+**The host sees the device, but as "unknown"** — the Class of Device isn't
+set. Check `Class` in `/etc/bluetooth/main.conf` and restart `bluetooth`.
 
-**Paret, men ingen forbindelse** — Windows kobler ofte ikke ut av seg selv.
-Bruk `--connect <MAC>`, eller klikk på enheten i Windows sin Bluetooth-liste.
+**Paired, but no connection** — many hosts (Windows in particular) don't
+connect on their own. Use
+`--connect <MAC>`, or click the device in the host's Bluetooth list.
 
-**Windows finner ikke laptopen** — paringsvinduet er ikke åpent. Skriv `pair`
-i btkbd-vinduet. `avviser forbindelse fra ... - ikke paret` i loggen betyr at
-en vert prøvde å koble til uten å være paret.
+**The host can't find the laptop** — the pairing window isn't open. Type
+`pair` in the btkbd window. `avviser forbindelse fra ... - ikke paret`
+(rejecting connection from … — not paired) in the log means a host tried to
+connect without being paired.
 
-**Forbindelsen faller etter noen sekunder** — verten fikk ikke svar på
-control-kanalen. Kjør `sudo btmon` i et annet vindu og se hva som sendes rett
-før nedkoblingen.
+**The connection drops after a few seconds** — the host got no reply on the
+control channel. Run `sudo btmon` in another window and look at what's sent
+just before the disconnect.
 
-**Pekeren blir værende på laptopen** — sjekk at `sudo ./btkbd.py --list` viser
-en linje av typen `touchpad`. Gjør den ikke det, brukes en enhet programmet
-ikke kjenner igjen; send utskriften av `sudo libinput list-devices | grep -A2 Kernel`
-så utvider jeg gjenkjenningen. `--debug` viser rapportene som faktisk sendes.
+**The pointer stays on the laptop** — check that `sudo ./btkbd.py --list`
+shows a line of type `touchpad`. If it doesn't, the device isn't recognized;
+open an issue with the output of
+`sudo libinput list-devices | grep -A2 Kernel`. `--debug` shows the reports
+actually sent.
 
-**Musen henger etter** — Bluetooth Classic har rundt 7–10 ms latens i praksis.
-Godt nok til å skrive og navigere, ikke godt nok til å sikte i Skyrim.
+**The mouse lags** — Bluetooth Classic has around 7–10 ms of latency in
+practice. Good enough for typing and navigating, not good enough for aiming
+in shooters.

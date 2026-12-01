@@ -716,12 +716,12 @@ class StatusFileTest(unittest.TestCase):
             path = os.path.join(d, "status.json")
             with mock.patch.object(btkbd, "STATUS_DIR", d), \
                     mock.patch.object(btkbd, "STATUS_PATH", path):
-                btkbd.write_status(True, True, "AA:BB:CC:DD:EE:FF", "Gamingpc")
+                btkbd.write_status(True, True, "AA:BB:CC:DD:EE:FF", "Desktop")
                 with open(path) as fh:
                     data = json.load(fh)
                 self.assertEqual(data, {"mode": "remote", "connected": True,
                                         "peer": "AA:BB:CC:DD:EE:FF",
-                                        "name": "Gamingpc"})
+                                        "name": "Desktop"})
                 btkbd.clear_status()
                 self.assertFalse(os.path.exists(path))
 

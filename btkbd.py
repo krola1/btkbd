@@ -821,7 +821,7 @@ class PairingWindow:
         hvordan = ("uten kode - ett klikk i Windows holder" if no_code
                    else "bekreft koden med j her")
         log(f"paringsvindu åpent i {seconds} s ({hvordan}). "
-            "På gamingpcen: Innstillinger → Bluetooth → Legg til enhet.")
+            "På verten: legg til en Bluetooth-enhet.")
 
     def close(self, reason: str):
         if not self.is_open:
@@ -1674,7 +1674,7 @@ class Router:
             self.mouse.clear()
             await self.t.send(KEYBOARD_REPORT_ID, self.kb.report())
             self.remote = True
-            log("\033[1;32mREMOTE\033[0m - alt går til gamingpcen "
+            log("\033[1;32mREMOTE\033[0m - alt går til verten "
                 f"(hold {self.cfg.toggle} igjen for å komme tilbake)")
         else:
             self.kb.clear()
@@ -1906,7 +1906,7 @@ def parse_args(argv=None):
                    help="bruk kun denne /dev/input/eventN (kan gjentas)")
     p.add_argument("--adapter", default="hci0")
     p.add_argument("--name", default="Laptop Keyboard",
-                   help="navnet gamingpcen ser under paring")
+                   help="navnet verten ser under paring")
     p.add_argument("--connect", metavar="MAC",
                    help="koble ut mot en allerede paret vert ved oppstart")
     p.add_argument("--no-discoverable", action="store_true",

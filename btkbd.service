@@ -1,0 +1,21 @@
+[Unit]
+Description=Bluetooth HID keyboard/mouse emulator
+After=bluetooth.service
+Requires=bluetooth.service
+
+[Service]
+Type=simple
+# Sist tilkoblede vert huskes i /var/lib/btkbd/last_host og kobles til
+# automatisk. --connect MAC overstyrer. Paring krever terminal (se README).
+ExecStart=/usr/local/bin/btkbd --name "Laptop Keyboard"
+Restart=on-failure
+RestartSec=3
+# /run/btkbd/status.json - leses av waybar-modulen custom/btkbd
+RuntimeDirectory=btkbd
+RuntimeDirectoryMode=0755
+# /var/lib/btkbd/last_host - sist tilkoblede vert
+StateDirectory=btkbd
+StateDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target

@@ -8,6 +8,9 @@ maskiner uten nett. Den virker *ikke* i BIOS/UEFI-oppsett: det krever
 boot-protokollen, som btkbd ikke støtter. Den virker først når operativsystemet
 på verten har startet.
 
+Å kjøre btkbd *fra* en Windows-laptop utforskes via WSL — se
+[Windows (via WSL) — mulighetstest](#windows-via-wsl--mulighetstest).
+
 ## Avhengigheter
 
 ```fish
@@ -317,3 +320,206 @@ ikke kjenner igjen; opprett en issue med utskriften av
 
 **Musen henger etter** — Bluetooth Classic har rundt 7–10 ms latens i praksis.
 Godt nok til å skrive og navigere, ikke godt nok til å sikte i skytespill.
+
+## Windows (via WSL) — mulighetstest
+
+> **Eksperimentelt, ikke verifisert.** btkbd kjører ikke direkte på Windows:
+> Windows slipper ikke vanlige programmer til de L2CAP-portene et
+> Bluetooth-tastatur bruker. Tanken her er å kjøre btkbd *inne i* WSL2, og
+> låne laptopens Bluetooth-adapter dit med `usbipd-win`. Testen under finner ut
+> om det i det hele tatt lar seg gjøre på din maskin, før det bygges noe for
+> det.
+
+To ting skiller WSL fra en vanlig Linux-laptop:
+
+1. **Bluetooth-adapteren** er Windows sin. Den må festes til WSL med
+   `usbipd-win`, og WSL-kjernen må ha Bluetooth-støtte.
+2. **Tastaturet og touchpaden** er også Windows sine — btkbd i WSL ser dem
+   ikke. Testen bruker derfor et *virtuelt* tastatur (`uinput`) for å bevise at
+   Bluetooth-delen virker. En ekte løsning trenger i tillegg et lite
+   Windows-program som fanger tastetrykk og sender dem inn til btkbd.
+
+Mens adapteren er festet til WSL, **mister Windows Bluetooth** — hodetelefoner
+o.l. på den laptopen virker ikke før du løsner den igjen (trinn 7).
+
+Du trenger: Windows 10/11 med WSL2, administratorrettigheter, og en *annen*
+datamaskin som vert (den du skal styre).
+
+### Trinn 1 — Windows: installer verktøyene
+
+I PowerShell (som administrator):
+
+```powershell
+wsl --update
+winget install --exact dorssel.usbipd-win
+```
+
+Har du ikke en WSL-distro fra før: `wsl --install archlinux` (eller Ubuntu).
+
+### Trinn 2 — WSL: har kjernen Bluetooth-støtte?
+
+Dette er den viktigste sjekken. I WSL:
+
+```bash
+uname -r
+zcat /proc/config.gz | grep -E '^CONFIG_(BT|BT_BREDR|BT_HCIBTUSB|INPUT_EVDEV|INPUT_UINPUT)='
+```
+
+Alle fem må stå med `=y` eller `=m`:
+
+| Linje | Trengs til |
+|---|---|
+| `CONFIG_BT` | Bluetooth i det hele tatt |
+| `CONFIG_BT_BREDR` | klassisk Bluetooth (det btkbd bruker) |
+| `CONFIG_BT_HCIBTUSB` | USB-adapteren som festes fra Windows |
+| `CONFIG_INPUT_EVDEV` | at btkbd kan lese inputenheter |
+| `CONFIG_INPUT_UINPUT` | det virtuelle testtastaturet |
+
+**Mangler noen av `BT`-linjene, stopp her** og noter `uname -r` og utskriften.
+Da må WSL ha en egenbygd kjerne før resten gir mening — det er et eget,
+større steg. Står de med `=m`, last modulene: `sudo modprobe btusb uinput`.
+
+### Trinn 3 — WSL: systemd og pakker
+
+btkbd snakker med `bluetoothd` via D-Bus og trenger systemd. Sjekk at
+`/etc/wsl.conf` inneholder:
+
+```ini
+[boot]
+systemd=true
+```
+
+Har du endret den, kjør `wsl --shutdown` i PowerShell og åpne WSL på nytt.
+
+Installer pakkene (Arch):
+
+```bash
+sudo pacman -S python-dbus python-gobject python-evdev bluez bluez-utils linux-firmware usbutils
+```
+
+(Ubuntu: `sudo apt install python3-dbus python3-gi python3-evdev bluez linux-firmware usbutils`.)
+`linux-firmware` trengs fordi de fleste Intel- og Realtek-adaptere laster
+firmware ved oppstart.
+
+### Trinn 4 — fest Bluetooth-adapteren til WSL
+
+La et WSL-vindu stå åpent. I PowerShell (som administrator):
+
+```powershell
+usbipd list
+```
+
+Finn linjen med «Bluetooth» (f.eks. `Intel(R) Wireless Bluetooth(R)`), og
+noter BUSID-en, f.eks. `2-10`:
+
+```powershell
+usbipd bind --busid 2-10
+usbipd attach --wsl --busid 2-10
+```
+
+Sjekk i WSL:
+
+```bash
+lsusb                                          # adapteren skal stå her
+sudo dmesg | grep -i -E 'bluetooth|btusb'      # se etter firmware-feil
+sudo systemctl enable --now bluetooth
+bluetoothctl show                              # skal vise «Controller …» og «Powered: yes»
+```
+
+**Viser ikke `bluetoothctl show` noen controller, stopp her** og noter
+utskriften av alle fire kommandoene.
+
+### Trinn 5 — WSL: start btkbd
+
+Klon eller kopier repoet inn i WSL-hjemmemappa (ikke under `/mnt/c` — der
+blir rettighetene feil), og kjør oppsettet som på Linux:
+
+```bash
+git clone https://github.com/krola1/btkbd.git ~/btkbd
+cd ~/btkbd
+sudo ./btkbd.py --setup
+```
+
+Lagre dette som `~/testtastatur.py` — et virtuelt tastatur som slår på
+REMOTE (Shift+Shift), skriver `hei fra wsl` og slår av igjen:
+
+```python
+#!/usr/bin/env python3
+# Virtuelt tastatur for WSL-testen: btkbd ser ikke Windows-tastaturet,
+# så dette later som et tastatur btkbd kan sende videre.
+import time
+from evdev import UInput, ecodes as e
+
+TEKST = "hei fra wsl"
+TASTER = {c: getattr(e, f"KEY_{c.upper()}") for c in set(TEKST) if c != " "}
+TASTER[" "] = e.KEY_SPACE
+alle = set(TASTER.values()) | {e.KEY_A, e.KEY_Z, e.KEY_ENTER,
+                               e.KEY_LEFTSHIFT, e.KEY_RIGHTSHIFT}
+ui = UInput({e.EV_KEY: sorted(alle)}, name="wsl-testtastatur")
+
+
+def trykk(*koder, hold=0.05):
+    for k in koder:
+        ui.write(e.EV_KEY, k, 1)
+    ui.syn()
+    time.sleep(hold)
+    for k in koder:
+        ui.write(e.EV_KEY, k, 0)
+    ui.syn()
+    time.sleep(0.05)
+
+
+print("Virtuelt tastatur klart. Start btkbd i et annet vindu og koble til verten.")
+input("Trykk Enter her for å sende teksten ... ")
+trykk(e.KEY_LEFTSHIFT, e.KEY_RIGHTSHIFT, hold=0.8)   # til REMOTE
+time.sleep(1)
+for c in TEKST:
+    trykk(TASTER[c])
+trykk(e.KEY_ENTER)
+time.sleep(1)
+trykk(e.KEY_LEFTSHIFT, e.KEY_RIGHTSHIFT, hold=0.8)   # tilbake til LOKAL
+input("Ferdig. Enter avslutter.")
+ui.close()
+```
+
+Bruk to WSL-vinduer. Det virtuelle tastaturet må finnes *før* btkbd starter:
+
+```bash
+# vindu 1
+sudo python3 ~/testtastatur.py
+
+# vindu 2
+cd ~/btkbd
+sudo ./btkbd.py --list                 # skal vise wsl-testtastatur som keyboard
+sudo ./btkbd.py --name "Windows-laptop"
+```
+
+### Trinn 6 — par og send
+
+1. På verten: legg til en Bluetooth-enhet og velg «Windows-laptop» (som i
+   [3. Par med en vert](#3-par-med-en-vert)). Godkjenn med `j` i vindu 2.
+2. Åpne et tekstfelt på verten (f.eks. Notisblokk).
+3. Trykk Enter i vindu 1.
+
+**Vellykket:** `hei fra wsl` dukker opp på verten, og vindu 2 viser
+`REMOTE` og så `LOKAL`. Da virker Bluetooth-delen i WSL, og det som gjenstår
+er Windows-programmet som sender ekte tastetrykk.
+
+### Trinn 7 — gi Bluetooth tilbake til Windows
+
+I PowerShell:
+
+```powershell
+usbipd detach --busid 2-10
+usbipd unbind --busid 2-10      # valgfritt: slutter å dele adapteren helt
+```
+
+### Hva resultatet betyr
+
+| Stoppet ved | Betyr | Neste steg |
+|---|---|---|
+| Trinn 2 (kjernen mangler BT) | Standardkjernen i WSL holder ikke | Bygge egen WSL-kjerne, eller dongle-løsning |
+| Trinn 4 (ingen controller) | Adapteren lar seg ikke feste, eller mangler firmware | Se `dmesg`; ev. dongle-løsning |
+| Trinn 5 (btkbd starter ikke) | Feilmeldingen fra btkbd sier hvorfor | Ta med feilmeldingen |
+| Trinn 6 (paret, men ingen tekst) | Paring virker, HID-trafikken ikke | Kjør med `--debug` og `sudo btmon` |
+| Vellykket | Veien via WSL er farbar | Bygge Windows-delen for ekte tastetrykk |

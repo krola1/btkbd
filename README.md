@@ -8,8 +8,8 @@ side, and it works on machines with no network. It does *not* work in
 BIOS/UEFI setup: that requires the boot protocol, which btkbd doesn't
 support. It works once the host's operating system has started.
 
-Running btkbd *from* a Windows laptop is being explored via WSL — see
-[Windows (via WSL) — feasibility test](#windows-via-wsl--feasibility-test).
+From a Windows laptop: use [BleHid](https://github.com/abhishek-raj/windows-ble-hid) —
+see [Windows](#windows).
 
 > Note: btkbd's own prompts, status messages and interactive commands are in
 > Norwegian. The commands are listed below with their meaning.
@@ -333,7 +333,33 @@ actually sent.
 practice. Good enough for typing and navigating, not good enough for aiming
 in shooters.
 
-## Windows (via WSL) — feasibility test
+## Windows
+
+btkbd doesn't run on Windows. **Use
+[BleHid](https://github.com/abhishek-raj/windows-ble-hid) instead** — a separate
+project (MIT) that does the same thing as btkbd, but over Bluetooth Low Energy
+(HID over GATT) using Windows' built-in Bluetooth stack. No driver, no dongle,
+no administrator rights, and no software on the receiving side.
+
+Before you rely on it:
+
+- The Bluetooth radio in the Windows laptop must support the LE peripheral role.
+  Check with `BleHid.Cli.exe --diagnose` — if it says `Peripheral role : False`,
+  it won't work on that machine.
+- With a Windows host: the machine shows up *twice* in "Add device". Pick the one
+  shown as a PC, not the audio device. After BleHid restarts, a Windows host often
+  has to remove the device and pair again.
+- No media keys, and it doesn't work in BIOS/UEFI (same as btkbd). Linux as a host
+  hasn't been tested by the project.
+
+See BleHid's README for current status — this is written against version 0.7.0
+(November 2026).
+
+Why not btkbd itself: Windows doesn't let programs use the classic Bluetooth
+ports (L2CAP PSM 17/19) a keyboard needs — Microsoft reserves them for its own
+HID stack. It would take a custom kernel driver.
+
+### Alternative: via WSL (experimental, not recommended)
 
 > **Experimental, not verified.** btkbd doesn't run directly on Windows:
 > Windows doesn't let ordinary programs use the L2CAP ports a Bluetooth
@@ -356,7 +382,7 @@ headphones etc. on that laptop won't work until you detach it (step 7).
 You need: Windows 10/11 with WSL2, administrator rights, and a *different*
 computer to act as the host (the one you'll control).
 
-### Step 1 — Windows: install the tools
+#### Step 1 — Windows: install the tools
 
 In PowerShell (as administrator):
 
@@ -367,7 +393,7 @@ winget install --exact dorssel.usbipd-win
 
 If you don't have a WSL distro yet: `wsl --install archlinux` (or Ubuntu).
 
-### Step 2 — WSL: does the kernel support Bluetooth?
+#### Step 2 — WSL: does the kernel support Bluetooth?
 
 This is the key check. In WSL:
 
@@ -391,7 +417,7 @@ the output. WSL then needs a custom-built kernel before the rest makes sense —
 a separate, bigger step. If they show `=m`, load the modules:
 `sudo modprobe btusb uinput`.
 
-### Step 3 — WSL: systemd and packages
+#### Step 3 — WSL: systemd and packages
 
 btkbd talks to `bluetoothd` over D-Bus and needs systemd. Check that
 `/etc/wsl.conf` contains:
@@ -413,7 +439,7 @@ sudo pacman -S python-dbus python-gobject python-evdev bluez bluez-utils linux-f
 `linux-firmware` is needed because most Intel and Realtek adapters load
 firmware at startup.
 
-### Step 4 — attach the Bluetooth adapter to WSL
+#### Step 4 — attach the Bluetooth adapter to WSL
 
 Keep a WSL window open. In PowerShell (as administrator):
 
@@ -441,7 +467,7 @@ bluetoothctl show                              # should show "Controller …" an
 **If `bluetoothctl show` shows no controller, stop here** and note the
 output of all four commands.
 
-### Step 5 — WSL: start btkbd
+#### Step 5 — WSL: start btkbd
 
 Clone or copy the repo into your WSL home directory (not under `/mnt/c` —
 permissions end up wrong there), and run the setup as on Linux:
@@ -506,7 +532,7 @@ sudo ./btkbd.py --list                 # should list wsl-testkeyboard as keyboar
 sudo ./btkbd.py --name "Windows laptop"
 ```
 
-### Step 6 — pair and send
+#### Step 6 — pair and send
 
 1. On the host: add a Bluetooth device and pick "Windows laptop" (as in
    [3. Pair with a host](#3-pair-with-a-host)). Confirm with `j` in window 2.
@@ -517,7 +543,7 @@ sudo ./btkbd.py --name "Windows laptop"
 followed by `LOKAL`. The Bluetooth part then works in WSL, and what remains
 is the Windows program that sends real keystrokes.
 
-### Step 7 — give Bluetooth back to Windows
+#### Step 7 — give Bluetooth back to Windows
 
 In PowerShell:
 
@@ -526,7 +552,7 @@ usbipd detach --busid 2-10
 usbipd unbind --busid 2-10      # optional: stop sharing the adapter entirely
 ```
 
-### What the result means
+#### What the result means
 
 | Stopped at | Means | Next step |
 |---|---|---|

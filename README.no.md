@@ -8,8 +8,8 @@ maskiner uten nett. Den virker *ikke* i BIOS/UEFI-oppsett: det krever
 boot-protokollen, som btkbd ikke støtter. Den virker først når operativsystemet
 på verten har startet.
 
-Å kjøre btkbd *fra* en Windows-laptop utforskes via WSL — se
-[Windows (via WSL) — mulighetstest](#windows-via-wsl--mulighetstest).
+Fra en Windows-laptop: bruk [BleHid](https://github.com/abhishek-raj/windows-ble-hid) —
+se [Windows](#windows).
 
 ## Avhengigheter
 
@@ -321,7 +321,33 @@ ikke kjenner igjen; opprett en issue med utskriften av
 **Musen henger etter** — Bluetooth Classic har rundt 7–10 ms latens i praksis.
 Godt nok til å skrive og navigere, ikke godt nok til å sikte i skytespill.
 
-## Windows (via WSL) — mulighetstest
+## Windows
+
+btkbd kjører ikke på Windows. **Bruk
+[BleHid](https://github.com/abhishek-raj/windows-ble-hid) i stedet** — et eget
+prosjekt (MIT) som gjør det samme som btkbd, men over Bluetooth Low Energy
+(HID over GATT) med Windows sin innebygde Bluetooth-stakk. Ingen driver, ingen
+dongle, ingen administratorrettigheter, og ingen programvare på mottakersiden.
+
+Før du tar det i bruk:
+
+- Bluetooth-brikken i Windows-laptopen må støtte LE peripheral-rollen. Sjekk med
+  `BleHid.Cli.exe --diagnose` — står det `Peripheral role : False`, virker det ikke
+  på den maskinen.
+- Når verten er Windows: maskinen dukker opp *to* ganger i «Legg til enhet». Velg
+  den som vises som PC, ikke lydenheten. Etter at BleHid er startet på nytt, må
+  Windows-verten ofte fjerne enheten og pare på nytt.
+- Mangler mediataster, og virker ikke i BIOS/UEFI (samme som btkbd). Linux som
+  vert er ikke testet av prosjektet.
+
+Se BleHid sin README for oppdatert status — dette er skrevet ut fra versjon 0.7.0
+(november 2026).
+
+Hvorfor ikke btkbd selv: Windows lar ikke programmer bruke de klassiske
+Bluetooth-portene (L2CAP PSM 17/19) et tastatur trenger — Microsoft reserverer
+dem for sin egen HID-stakk. Det ville krevd en egen kjernedriver.
+
+### Alternativ: via WSL (eksperimentelt, ikke anbefalt)
 
 > **Eksperimentelt, ikke verifisert.** btkbd kjører ikke direkte på Windows:
 > Windows slipper ikke vanlige programmer til de L2CAP-portene et
@@ -345,7 +371,7 @@ o.l. på den laptopen virker ikke før du løsner den igjen (trinn 7).
 Du trenger: Windows 10/11 med WSL2, administratorrettigheter, og en *annen*
 datamaskin som vert (den du skal styre).
 
-### Trinn 1 — Windows: installer verktøyene
+#### Trinn 1 — Windows: installer verktøyene
 
 I PowerShell (som administrator):
 
@@ -356,7 +382,7 @@ winget install --exact dorssel.usbipd-win
 
 Har du ikke en WSL-distro fra før: `wsl --install archlinux` (eller Ubuntu).
 
-### Trinn 2 — WSL: har kjernen Bluetooth-støtte?
+#### Trinn 2 — WSL: har kjernen Bluetooth-støtte?
 
 Dette er den viktigste sjekken. I WSL:
 
@@ -379,7 +405,7 @@ Alle fem må stå med `=y` eller `=m`:
 Da må WSL ha en egenbygd kjerne før resten gir mening — det er et eget,
 større steg. Står de med `=m`, last modulene: `sudo modprobe btusb uinput`.
 
-### Trinn 3 — WSL: systemd og pakker
+#### Trinn 3 — WSL: systemd og pakker
 
 btkbd snakker med `bluetoothd` via D-Bus og trenger systemd. Sjekk at
 `/etc/wsl.conf` inneholder:
@@ -401,7 +427,7 @@ sudo pacman -S python-dbus python-gobject python-evdev bluez bluez-utils linux-f
 `linux-firmware` trengs fordi de fleste Intel- og Realtek-adaptere laster
 firmware ved oppstart.
 
-### Trinn 4 — fest Bluetooth-adapteren til WSL
+#### Trinn 4 — fest Bluetooth-adapteren til WSL
 
 La et WSL-vindu stå åpent. I PowerShell (som administrator):
 
@@ -429,7 +455,7 @@ bluetoothctl show                              # skal vise «Controller …» og
 **Viser ikke `bluetoothctl show` noen controller, stopp her** og noter
 utskriften av alle fire kommandoene.
 
-### Trinn 5 — WSL: start btkbd
+#### Trinn 5 — WSL: start btkbd
 
 Klon eller kopier repoet inn i WSL-hjemmemappa (ikke under `/mnt/c` — der
 blir rettighetene feil), og kjør oppsettet som på Linux:
@@ -494,7 +520,7 @@ sudo ./btkbd.py --list                 # skal vise wsl-testtastatur som keyboard
 sudo ./btkbd.py --name "Windows-laptop"
 ```
 
-### Trinn 6 — par og send
+#### Trinn 6 — par og send
 
 1. På verten: legg til en Bluetooth-enhet og velg «Windows-laptop» (som i
    [3. Par med en vert](#3-par-med-en-vert)). Godkjenn med `j` i vindu 2.
@@ -505,7 +531,7 @@ sudo ./btkbd.py --name "Windows-laptop"
 `REMOTE` og så `LOKAL`. Da virker Bluetooth-delen i WSL, og det som gjenstår
 er Windows-programmet som sender ekte tastetrykk.
 
-### Trinn 7 — gi Bluetooth tilbake til Windows
+#### Trinn 7 — gi Bluetooth tilbake til Windows
 
 I PowerShell:
 
@@ -514,7 +540,7 @@ usbipd detach --busid 2-10
 usbipd unbind --busid 2-10      # valgfritt: slutter å dele adapteren helt
 ```
 
-### Hva resultatet betyr
+#### Hva resultatet betyr
 
 | Stoppet ved | Betyr | Neste steg |
 |---|---|---|
